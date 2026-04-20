@@ -1,1 +1,613 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SQUAT DASH - Galactic Flush</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&display=swap');
 
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            touch-action: none;
+            font-family: 'Orbitron', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 700px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            overflow: hidden;
+            background: #000;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            z-index: 50;
+            text-align: center;
+        }
+        .hidden {
+            display: none !important;
+        }
+
+        /* 壮大なスコアボード */
+        #grand-scoreboard {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: rgba(15, 23, 42, 0.8);
+            border-left: 4px solid #38bdf8;
+            border-bottom: 2px solid rgba(56, 189, 248, 0.3);
+            backdrop-filter: blur(8px);
+            z-index: 10;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #score-value {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 10px #38bdf8, 0 0 20px #38bdf8;
+            display: inline-block;
+        }
+        .score-bump {
+            animation: score-pop 0.2s ease-out;
+        }
+        @keyframes score-pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); color: #7dd3fc; }
+            100% { transform: scale(1); }
+        }
+        #rank-badge {
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            color: #7dd3fc;
+            text-transform: uppercase;
+            margin-top: -5px;
+        }
+
+        /* Controller Styles */
+        .controller {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: grid;
+            grid-template-areas: 
+                ". up ."
+                "left . right";
+            gap: 10px;
+            z-index: 30;
+        }
+        .btn-ctrl {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 24px;
+            user-select: none;
+        }
+        .btn-ctrl:active {
+            background: rgba(56, 189, 248, 0.5);
+            transform: scale(0.9);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 壮大なUI Elements -->
+    <div id="grand-scoreboard">
+        <div class="flex justify-between items-end">
+            <div>
+                <div id="rank-badge">Rookie Flusher</div>
+                <div id="score-value">0</div>
+            </div>
+            <div class="text-right">
+                <div id="location-name" class="text-[10px] text-gray-400 font-bold tracking-widest uppercase">Toilet Way</div>
+                <div id="barrier-status" class="text-[10px] text-cyan-400 font-bold hidden">🛡️ SHIELD</div>
+            </div>
+        </div>
+        <div id="boost-status" class="w-full bg-yellow-400 h-1 mt-1 origin-left transform scale-x-0 transition-transform hidden"></div>
+    </div>
+
+    <!-- On-screen Controller -->
+    <div id="game-controls" class="controller hidden">
+        <div id="ctrl-up" class="btn-ctrl" style="grid-area: up;">▲</div>
+        <div id="ctrl-left" class="btn-ctrl" style="grid-area: left;">◀</div>
+        <div id="ctrl-right" class="btn-ctrl" style="grid-area: right;">▶</div>
+    </div>
+
+    <div id="start-screen" class="ui-layer">
+        <div class="mb-10">
+            <h1 class="text-6xl font-black italic tracking-tighter text-white drop-shadow-[0_0_15px_rgba(56,189,248,0.8)]">SQUAT</h1>
+            <h2 class="text-3xl font-bold text-cyan-400 mt-[-10px]">DASH!</h2>
+        </div>
+        <div class="space-y-4 mb-10 text-sm tracking-widest text-gray-300">
+            <p>和式の輝きで宇宙を浄化せよ</p>
+            <div class="flex justify-center gap-4 text-[10px]">
+                <span class="bg-gray-800 px-2 py-1 border border-gray-600 rounded">ARROWS to MOVE</span>
+                <span class="bg-gray-800 px-2 py-1 border border-gray-600 rounded">SPACE to JUMP</span>
+            </div>
+            <p class="text-[10px] text-white">🧻 拾うと1回ダメージ無効！</p>
+        </div>
+        <button id="start-btn" class="bg-transparent border-2 border-white text-white font-black py-4 px-12 hover:bg-white hover:text-black transition-all duration-300 text-2xl tracking-[10px]">
+            LAUNCH
+        </button>
+    </div>
+
+    <div id="gameover-screen" class="ui-layer hidden">
+        <div id="death-reason" class="text-xs tracking-[4px] text-red-500 mb-4 opacity-70">SYSTEM_FAILURE</div>
+        <h2 class="text-sm font-bold text-gray-400 mb-2 tracking-[5px]">MISSION RESULT</h2>
+        <div id="final-score" class="text-7xl font-black text-white mb-8 drop-shadow-[0_0_20px_rgba(255,255,255,0.5)]">0</div>
+        <button id="restart-btn" class="bg-white text-black font-black py-4 px-12 hover:bg-cyan-400 transition-all duration-300 text-xl tracking-[5px]">
+            RE-LAUNCH
+        </button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    const GAME_WIDTH = 400;
+    const GAME_HEIGHT = 700;
+    canvas.width = GAME_WIDTH;
+    canvas.height = GAME_HEIGHT;
+
+    const GRAVITY = 0.5;
+    const JUMP_FORCE = -14;
+    const PLAYER_SPEED = 6;
+    const PLATFORM_WIDTH = 70;
+    const PLATFORM_HEIGHT = 15;
+    const VERTICAL_SPACING = 80;
+
+    let gameState = 'START';
+    let score = 0;
+    let displayScore = 0;
+    let platforms = [];
+    let enemies = [];
+    let items = [];
+    let keys = { left: false, right: false, up: false };
+    let stars = [];
+
+    const player = {
+        x: GAME_WIDTH / 2 - 22,
+        y: GAME_HEIGHT / 2,
+        width: 44,
+        height: 32,
+        vx: 0,
+        vy: 0,
+        hasBarrier: false,
+        isRocketBoosting: false,
+        onGround: false
+    };
+
+    function initStars() {
+        stars = [];
+        for(let i=0; i<100; i++) {
+            stars.push({
+                x: Math.random() * GAME_WIDTH,
+                y: Math.random() * GAME_HEIGHT,
+                size: Math.random() * 2,
+                speed: Math.random() * 0.5 + 0.1
+            });
+        }
+    }
+
+    const startScreen = document.getElementById('start-screen');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const scoreDisplay = document.getElementById('score-value');
+    const rankBadge = document.getElementById('rank-badge');
+    const finalScoreDisplay = document.getElementById('final-score');
+    const deathReasonDisplay = document.getElementById('death-reason');
+    const barrierStatus = document.getElementById('barrier-status');
+    const boostStatus = document.getElementById('boost-status');
+    const locationName = document.getElementById('location-name');
+    const gameControls = document.getElementById('game-controls');
+    const grandScoreboard = document.getElementById('grand-scoreboard');
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.up = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.up = false;
+    });
+
+    const addCtrlListener = (id, key) => {
+        const el = document.getElementById(id);
+        const start = (e) => { e.preventDefault(); keys[key] = true; };
+        const end = (e) => { e.preventDefault(); keys[key] = false; };
+        el.addEventListener('mousedown', start);
+        el.addEventListener('touchstart', start);
+        el.addEventListener('mouseup', end);
+        el.addEventListener('touchend', end);
+    };
+    addCtrlListener('ctrl-up', 'up');
+    addCtrlListener('ctrl-left', 'left');
+    addCtrlListener('ctrl-right', 'right');
+
+    document.getElementById('start-btn').addEventListener('click', initGame);
+    document.getElementById('restart-btn').addEventListener('click', initGame);
+
+    function initGame() {
+        startScreen.classList.add('hidden');
+        gameoverScreen.classList.add('hidden');
+        gameControls.classList.remove('hidden');
+        grandScoreboard.classList.remove('hidden');
+        
+        score = 0;
+        displayScore = 0;
+        scoreDisplay.innerText = "0";
+        rankBadge.innerText = "Rookie Flusher";
+        barrierStatus.classList.add('hidden');
+        boostStatus.classList.add('hidden');
+        
+        player.x = GAME_WIDTH / 2 - player.width / 2;
+        player.y = GAME_HEIGHT / 2;
+        player.vx = 0;
+        player.vy = 0;
+        player.hasBarrier = false;
+        player.isRocketBoosting = false;
+
+        platforms = [];
+        enemies = [];
+        items = [];
+        initStars();
+        
+        platforms.push({ x: GAME_WIDTH/2 - 35, y: GAME_HEIGHT - 50, isSpiky: false });
+        for (let y = GAME_HEIGHT - 50 - VERTICAL_SPACING; y > -200; y -= VERTICAL_SPACING) {
+            spawnPlatformRow(y);
+        }
+
+        gameState = 'PLAYING';
+        gameLoop();
+    }
+
+    function spawnPlatformRow(yPos) {
+        const count = score < 200 ? 2 : (Math.floor(Math.random() * 2) + 1);
+        for (let i = 0; i < count; i++) {
+            let zone = Math.random() * (GAME_WIDTH - PLATFORM_WIDTH);
+            const isSpiky = score > 300 && Math.random() < 0.1;
+            platforms.push({ x: zone, y: yPos, isSpiky: isSpiky });
+
+            if (!isSpiky) {
+                const rand = Math.random();
+                if (rand < 0.04) {
+                    // Rocket item
+                    items.push({ x: zone + 20, y: yPos - 35, width: 24, height: 35, type: 'rocket' });
+                } else if (rand < 0.08) {
+                    // Toilet Paper (Barrier) item
+                    items.push({ x: zone + 25, y: yPos - 30, width: 25, height: 25, type: 'paper' });
+                }
+            }
+        }
+    }
+
+    function updateScoreDisplay() {
+        const targetScore = Math.floor(score);
+        if (displayScore < targetScore) {
+            displayScore = targetScore;
+            scoreDisplay.innerText = displayScore;
+            
+            scoreDisplay.classList.remove('score-bump');
+            void scoreDisplay.offsetWidth; // reflow
+            scoreDisplay.classList.add('score-bump');
+
+            if (displayScore > 10000) rankBadge.innerText = "GALACTIC FLUSH GOD";
+            else if (displayScore > 5000) rankBadge.innerText = "MASTER CLEANER";
+            else if (displayScore > 2500) rankBadge.innerText = "SQUAT EXPERT";
+            else if (displayScore > 1000) rankBadge.innerText = "BATHROOM VOYAGER";
+        }
+    }
+
+    function triggerGameOver(reason) {
+        if (player.isRocketBoosting) return;
+        if (player.hasBarrier) {
+            player.hasBarrier = false;
+            barrierStatus.classList.add('hidden');
+            // Little bounce after losing shield
+            player.vy = -8;
+            return;
+        }
+        gameState = 'GAMEOVER';
+        gameControls.classList.add('hidden');
+        grandScoreboard.classList.add('hidden');
+        deathReasonDisplay.innerText = reason.toUpperCase();
+        finalScoreDisplay.innerText = Math.floor(score);
+        gameoverScreen.classList.remove('hidden');
+    }
+
+    function update() {
+        if (gameState !== 'PLAYING') return;
+
+        if (keys.left) player.vx = -PLAYER_SPEED;
+        else if (keys.right) player.vx = PLAYER_SPEED;
+        else player.vx *= 0.8; 
+        player.x += player.vx;
+
+        if (player.x + player.width < 0) player.x = GAME_WIDTH;
+        else if (player.x > GAME_WIDTH) player.x = -player.width;
+
+        player.vy += GRAVITY;
+        player.onGround = false;
+
+        if (player.isRocketBoosting && player.vy > -5) {
+            player.isRocketBoosting = false;
+            boostStatus.classList.add('hidden');
+            boostStatus.style.transform = 'scaleX(0)';
+        }
+
+        if (player.vy >= 0) {
+            for (let p of platforms) {
+                if (player.x + player.width > p.x && player.x < p.x + PLATFORM_WIDTH &&
+                    player.y + player.height >= p.y && player.y + player.height - player.vy <= p.y + 12) {
+                    if (p.isSpiky) {
+                        triggerGameOver("Contamination detected");
+                        return;
+                    }
+                    player.onGround = true;
+                    player.vy = 0;
+                    player.y = p.y - player.height;
+                    break;
+                }
+            }
+        }
+
+        if (keys.up && player.onGround) {
+            player.vy = JUMP_FORCE;
+            player.onGround = false;
+        }
+
+        player.y += player.vy;
+
+        // Enemy Poop logic
+        if (score >= 500 && Math.random() < 0.04) {
+            enemies.push({ x: Math.random() * (GAME_WIDTH - 40), y: -100, width: 40, height: 40, speed: 3 + Math.random() * 4 });
+        }
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.y += e.speed;
+            if (player.x < e.x + e.width - 5 && player.x + player.width > e.x + 5 && player.y < e.y + e.height - 5 && player.y + player.height > e.y + 5) {
+                if (!player.isRocketBoosting) {
+                    triggerGameOver("Captured by filth");
+                    return;
+                } else {
+                    enemies.splice(i, 1);
+                }
+            } else if (e.y > GAME_HEIGHT) {
+                enemies.splice(i, 1);
+            }
+        }
+
+        // Items logic
+        for (let i = items.length - 1; i >= 0; i--) {
+            let it = items[i];
+            // Items drift slightly
+            if (it.type === 'paper') it.y += 0.5;
+
+            if (player.x < it.x + it.width && player.x + player.width > it.x && player.y < it.y + it.height && player.y + player.height > it.y) {
+                if (it.type === 'paper') {
+                    player.hasBarrier = true;
+                    barrierStatus.classList.remove('hidden');
+                } else if (it.type === 'rocket') {
+                    score += 500;
+                    player.vy = -30;
+                    player.isRocketBoosting = true;
+                    boostStatus.classList.remove('hidden');
+                    boostStatus.style.transform = 'scaleX(1)';
+                }
+                items.splice(i, 1);
+                continue;
+            }
+            if (it.y > GAME_HEIGHT) items.splice(i, 1);
+        }
+
+        if (player.y < GAME_HEIGHT / 2) {
+            let diff = (GAME_HEIGHT / 2) - player.y;
+            player.y = GAME_HEIGHT / 2;
+            score += diff * 0.1; 
+            updateScoreDisplay();
+
+            for (let p of platforms) p.y += diff;
+            for (let e of enemies) e.y += diff;
+            for (let it of items) it.y += diff;
+            for (let s of stars) s.y += diff * 0.2; 
+        }
+
+        for (let s of stars) {
+            if (s.y > GAME_HEIGHT) { s.y = -10; s.x = Math.random() * GAME_WIDTH; }
+        }
+
+        platforms = platforms.filter(p => p.y < GAME_HEIGHT);
+        let highestY = platforms.length > 0 ? Math.min(...platforms.map(p => p.y)) : 0;
+        if (highestY > -100) spawnPlatformRow(highestY - VERTICAL_SPACING);
+
+        if (score < 2000) locationName.innerText = "SQUAT ROAD";
+        else if (score < 5000) locationName.innerText = "DEEP SEWER";
+        else locationName.innerText = "FLUSH CORE";
+
+        if (player.y > GAME_HEIGHT) triggerGameOver("Down the drain");
+    }
+
+    function drawSquatToilet(x, y, w, h) {
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        if (player.vy < 0) {
+            const grad = ctx.createLinearGradient(0, h/2, 0, h/2 + 30);
+            grad.addColorStop(0, 'rgba(56, 189, 248, 0.6)');
+            grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(-w/2 + 10, h/2 - 5, w - 20, 40);
+        }
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.ellipse(0, h/4, w/2, h/4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.beginPath();
+        ctx.ellipse(0, h/4, w/4, h/8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(-w/4, -h/8, w/3, Math.PI * 0.8, Math.PI * 2.2);
+        ctx.lineTo(-w/4, h/4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.stroke();
+        if (player.isRocketBoosting) {
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#fbbf24';
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    function drawPoop(x, y, w, h) {
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.fillStyle = "#78350f"; 
+        ctx.beginPath(); ctx.ellipse(0, h/4, w/2, h/4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, 0, w/3, h/5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, -h/4, w/5, h/6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "white";
+        ctx.beginPath(); ctx.arc(-6, -2, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(6, -2, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "black";
+        ctx.beginPath(); ctx.arc(-6, -2, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(6, -2, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    function drawRocket(x, y, w, h) {
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.moveTo(0, -h/2);
+        ctx.quadraticCurveTo(w/2, -h/4, w/2, h/2 - 10);
+        ctx.lineTo(-w/2, h/2 - 10);
+        ctx.quadraticCurveTo(-w/2, -h/4, 0, -h/2);
+        ctx.fill();
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath(); ctx.arc(0, -2, 5, 0, Math.PI * 2); ctx.fill();
+        const time = Date.now() / 100;
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.moveTo(-6, h/2 - 10);
+        ctx.lineTo(0, h/2 + (Math.sin(time)*8));
+        ctx.lineTo(6, h/2 - 10);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawPaper(x, y, w, h) {
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        // Main Roll
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.ellipse(0, -2, w/2.2, h/2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.stroke();
+        // Hole
+        ctx.fillStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.ellipse(0, -2, w/6, h/10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Tail
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(-w/2.2, -2, w/4, h/1.2);
+        ctx.restore();
+    }
+
+    function draw() {
+        let bgColor = '#0f172a';
+        if (score > 5000) bgColor = '#1e1b4b';
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+        for (let s of stars) {
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill();
+        }
+
+        for (let p of platforms) {
+            ctx.fillStyle = p.isSpiky ? '#7f1d1d' : '#1e293b'; 
+            ctx.beginPath(); ctx.roundRect(p.x, p.y, PLATFORM_WIDTH, PLATFORM_HEIGHT, 4); ctx.fill();
+            ctx.strokeStyle = p.isSpiky ? '#f87171' : '#334155';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        for (let it of items) {
+            if (it.type === 'rocket') drawRocket(it.x, it.y, it.width, it.height);
+            else if (it.type === 'paper') drawPaper(it.x, it.y, it.width, it.height);
+        }
+
+        for (let e of enemies) drawPoop(e.x, e.y, e.width, e.height);
+
+        if (player.hasBarrier) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 4;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath(); ctx.arc(player.x + player.width/2, player.y + player.height/2, 40, 0, Math.PI * 2); ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        drawSquatToilet(player.x, player.y, player.width, player.height);
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        if (gameState === 'PLAYING') requestAnimationFrame(gameLoop);
+    }
+
+    initStars();
+    draw();
+</script>
+</body>
+</html>
